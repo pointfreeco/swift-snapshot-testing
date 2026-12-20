@@ -931,7 +931,8 @@
       drawHierarchyInKeyWindow: Bool,
       traits: UITraitCollection,
       view: UIView,
-      viewController: UIViewController
+      viewController: UIViewController,
+      windowScene: UIWindowScene? = nil
     ) -> () -> Void {
       let size = config.size ?? viewController.view.frame.size
       view.frame.size = size
@@ -950,7 +951,8 @@
       } else {
         window = Window(
           config: .init(safeArea: config.safeArea, size: config.size ?? size, traits: traits),
-          viewController: viewController
+          viewController: viewController,
+          windowScene: windowScene
         )
       }
       let dispose = add(traits: traits, viewController: viewController, to: window)
@@ -962,7 +964,13 @@
         view.layoutIfNeeded()
       }
 
-      return dispose
+      return {
+        dispose()
+        if windowScene != nil && !drawHierarchyInKeyWindow {
+          window.isHidden = true
+          window.windowScene = nil
+        }
+      }
     }
 
     func snapshotView(
@@ -970,7 +978,8 @@
       drawHierarchyInKeyWindow: Bool,
       traits: UITraitCollection,
       view: UIView,
-      viewController: UIViewController
+      viewController: UIViewController,
+      windowScene: UIWindowScene? = nil
     )
       -> Async<UIImage>
     {
@@ -980,7 +989,8 @@
         drawHierarchyInKeyWindow: drawHierarchyInKeyWindow,
         traits: traits,
         view: view,
-        viewController: viewController
+        viewController: viewController,
+        windowScene: windowScene
       )
       // NB: Avoid safe area influence.
       if config.safeArea == .zero { view.frame.origin = .init(x: offscreen, y: offscreen) }
@@ -1087,10 +1097,16 @@
     private final class Window: UIWindow {
       var config: ViewImageConfig
 
-      init(config: ViewImageConfig, viewController: UIViewController) {
+      init(config: ViewImageConfig, viewController: UIViewController, windowScene: UIWindowScene?) {
         let size = config.size ?? viewController.view.bounds.size
         self.config = config
-        super.init(frame: .init(origin: .zero, size: size))
+        let frame = CGRect(origin: .zero, size: size)
+        if let windowScene {
+          super.init(windowScene: windowScene)
+          self.frame = frame
+        } else {
+          super.init(frame: frame)
+        }
 
         // NB: Safe area renders inaccurately for UI{Navigation,TabBar}Controller.
         // Fixes welcome!
