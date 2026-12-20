@@ -64,15 +64,8 @@
         ).asyncPullback { view in
           var config = config
 
-          let controller: UIViewController
-
-          if config.size != nil {
-            controller = UIHostingController.init(
-              rootView: view
-            )
-          } else {
-            let hostingController = UIHostingController.init(rootView: view)
-
+          let hostingController = UIHostingController(rootView: view)
+          if config.size == nil {
             if config.safeArea == .zero {
               if #available(iOS 16.4, tvOS 16.4, *) {
                 hostingController.safeAreaRegions = []
@@ -81,18 +74,40 @@
               }
             }
 
-            let maxSize = CGSize(width: 0.0, height: 0.0)
-            config.size = hostingController.sizeThatFits(in: maxSize)
-
-            controller = hostingController
+            #if os(iOS)
+              // A zero proposal can compress a padded stack down to just its padding on iOS 27.
+              if #available(iOS 27, *), case .sizeThatFits = layout {
+                let ideal = hostingController.view.intrinsicContentSize
+                if ideal.width > 0, ideal.height > 0 {
+                  config.size = ideal
+                }
+              }
+            #endif
+            if config.size == nil {
+              config.size = hostingController.sizeThatFits(in: .zero)
+            }
           }
 
+          var windowScene: UIWindowScene?
+          #if os(iOS)
+            // NavigationStack uses the scene to lay out its navigation bar on iOS 27.
+            // Avoid picking an arbitrary scene when the test host has multiple active windows.
+            if #available(iOS 27, *), case .device = layout, !drawHierarchyInKeyWindow,
+              let scenes = UIApplication.sharedIfAvailable?.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .filter({ $0.activationState == .foregroundActive && $0.keyWindow != nil }),
+              scenes.count == 1
+            {
+              windowScene = scenes.first
+            }
+          #endif
           return snapshotView(
             config: config,
             drawHierarchyInKeyWindow: drawHierarchyInKeyWindow,
             traits: traits,
-            view: controller.view,
-            viewController: controller
+            view: hostingController.view,
+            viewController: hostingController,
+            windowScene: windowScene
           )
         }
       }
