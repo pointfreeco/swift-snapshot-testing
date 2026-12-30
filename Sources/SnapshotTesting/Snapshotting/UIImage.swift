@@ -49,6 +49,31 @@
       }
     }
 
+    /// Compares images as UIKit displays them when `considerImageOrientation` is true.
+    /// By default, the image strategy compares the underlying pixels.
+    public static func image(
+      precision: Float = 1, perceptualPrecision: Float = 1, scale: CGFloat? = nil,
+      considerImageOrientation: Bool
+    ) -> Diffing {
+      let strategy = image(
+        precision: precision, perceptualPrecision: perceptualPrecision, scale: scale)
+      guard considerImageOrientation else { return strategy }
+
+      func oriented(_ image: UIImage) -> UIImage {
+        guard image.imageOrientation != .up, image.size.width > 0, image.size.height > 0 else {
+          return image
+        }
+        return UIGraphicsImageRenderer(size: image.size, format: image.imageRendererFormat)
+          .image { _ in image.draw(at: .zero) }
+      }
+
+      return .diff(
+        toData: { strategy.toData(oriented($0)) },
+        fromData: strategy.fromData,
+        diffV2: { old, new in strategy.diffV2(oriented(old), oriented(new)) }
+      )
+    }
+
     /// Used when the image size has no width or no height to generated the default empty image
     private static func emptyImage() -> UIImage {
       let label = UILabel(frame: CGRect(x: 0, y: 0, width: 400, height: 80))
@@ -83,6 +108,21 @@
         pathExtension: "png",
         diffing: .image(
           precision: precision, perceptualPrecision: perceptualPrecision, scale: scale)
+      )
+    }
+
+    /// Records and compares images as UIKit displays them when `considerImageOrientation` is true.
+    /// By default, the image strategy compares the underlying pixels.
+    public static func image(
+      precision: Float = 1, perceptualPrecision: Float = 1, scale: CGFloat? = nil,
+      considerImageOrientation: Bool
+    ) -> Snapshotting {
+      return .init(
+        pathExtension: "png",
+        diffing: .image(
+          precision: precision, perceptualPrecision: perceptualPrecision, scale: scale,
+          considerImageOrientation: considerImageOrientation
+        )
       )
     }
   }
